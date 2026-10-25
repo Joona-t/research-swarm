@@ -125,6 +125,18 @@ def score_section(section: ContextSection) -> float:
         grounding_ratio = grounded / (grounded + unverified)
         base += (grounding_ratio - 0.5) * 0.2
 
+    # Q1 optimization: REASON/ACT span scoring.
+    # Reasoning-heavy sections (chain-of-thought traces) compress more aggressively
+    # while action-oriented sections (experiments, code changes) are preserved.
+    reason_markers = len(re.findall(
+        r'(?:because|therefore|reasoning|analysis|consider|however|although|suggest)',
+        text, re.I))
+    action_markers = len(re.findall(
+        r'(?:EXPERIMENT|implement|change|modify|file:|function|config|code|add|remove)',
+        text, re.I))
+    if reason_markers > action_markers * 2 and reason_markers > 3:
+        base -= 0.15
+
     # Length penalty: very long sections get slight penalty (likely verbose)
     if len(section.content) > 2000:
         base -= 0.05

@@ -14,6 +14,8 @@ import time
 import uuid
 from pathlib import Path
 
+from dedup import technique_similarity
+
 DEFAULT_DB_PATH = Path(__file__).parent / "memory.db"
 
 # Defaults — can be overridden per-instance from config.toml
@@ -135,19 +137,42 @@ class ResearchMemory:
                         source: str = "", domain: str = "",
                         applicable_to: str = "",
                         source_url: str = "",
-                        evidence_type: str = "unverified") -> str:
-        """Store a discovered technique with temporal validity and provenance."""
+                        evidence_type: str = "unverified",
+                        semantic_dedup_threshold: float = 0.50) -> str:
+        """Store a discovered technique with temporal validity and provenance.
+
+        Q6 optimization: after exact name match fails, checks semantic similarity
+        against all existing technique names. If any existing technique scores
+        above semantic_dedup_threshold, treats it as a duplicate and updates
+        the existing row instead of inserting.
+        """
         now = time.time()
 
         with self._db:
+            # Check 1: exact name match
             existing = self._db.execute(
                 "SELECT id, description FROM techniques WHERE name = ?", (name,)
             ).fetchone()
 
+            # Check 2 (Q6): semantic similarity against all existing names
+            if not existing and semantic_dedup_threshold > 0:
+                all_names = self._db.execute(
+                    "SELECT id, name, description FROM techniques WHERE valid_until = 0"
+                ).fetchall()
+                best_sim = 0.0
+                best_match = None
+                for row_id, row_name, row_desc in all_names:
+                    sim = technique_similarity(name, row_name)
+                    if sim > best_sim:
+                        best_sim = sim
+                        best_match = (row_id, row_desc)
+                if best_sim >= semantic_dedup_threshold and best_match:
+                    existing = best_match
+
             if existing:
                 # Update with richer data if we have it now
-                updates = []
-                params = []
+                updates = ["last_accessed = ?", "access_count = access_count + 1"]
+                params = [now]
                 if description and not existing[1]:
                     updates.extend([
                         "description = ?", "source = ?",
@@ -160,12 +185,11 @@ class ResearchMemory:
                 if evidence_type != "unverified":
                     updates.append("evidence_type = ?")
                     params.append(evidence_type)
-                if updates:
-                    params.append(existing[0])
-                    self._db.execute(
-                        f"UPDATE techniques SET {', '.join(updates)} WHERE id = ?",
-                        tuple(params),
-                    )
+                params.append(existing[0])
+                self._db.execute(
+                    f"UPDATE techniques SET {', '.join(updates)} WHERE id = ?",
+                    tuple(params),
+                )
                 return existing[0]
 
             tech_id = str(uuid.uuid4())

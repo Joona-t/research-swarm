@@ -25,7 +25,8 @@ from consensus import evaluate_critic, evaluate_judge, format_gate_report
 from context import prioritized_context
 from dedup import deduplicate_techniques
 from memory import ResearchMemory
-from metrics import MetricsCollector, load_all_metrics, format_metrics_report
+from metrics import (MetricsCollector, load_all_metrics, format_metrics_report,
+                     compare_to_baseline, format_experiment_report)
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -940,13 +941,14 @@ def save_output(topic: str, content: str) -> Path:
 
 def log_to_tsv(topic: str, agent_count: int, phases: str,
                actionability: float, status: str, output_file: str,
-               key_finding: str):
+               key_finding: str, experiment_tag: str = ""):
     """Append entry to research-log.tsv."""
     date = datetime.now().strftime("%Y-%m-%d")
     finding_clean = key_finding.replace("\t", " ").replace("\n", " ")[:200]
     line = (
         f"{date}\t{topic}\t{agent_count}\t{phases}\t"
-        f"{actionability}\t{status}\t{output_file}\t{finding_clean}\n"
+        f"{actionability}\t{status}\t{output_file}\t{finding_clean}\t"
+        f"{experiment_tag}\n"
     )
     with open(LOG_PATH, "a", encoding="utf-8") as f:
         f.write(line)
@@ -996,6 +998,8 @@ async def run_swarm(
     phases_filter: set | None = None,
     skip_gate: bool = False,
     verbose: bool = False,
+    experiment_tag: str = "",
+    baseline_run_ids: list | None = None,
 ) -> Path | None:
     """Run the full 5-phase research swarm."""
 
@@ -1043,6 +1047,8 @@ async def run_swarm(
         run_id=datetime.now().strftime("%Y%m%d_%H%M%S"),
         topic=topic,
         git_commit=git_commit,
+        experiment_tag=experiment_tag,
+        baseline_run_ids=baseline_run_ids,
     )
     mc.record_memory_state(stats)
 
@@ -1054,6 +1060,19 @@ async def run_swarm(
     if "scout" in active_phases:
         scouts = get_agents_by_phase(agents, "scout")
         print(f"\n--- Phase 1: SCOUT ({len(scouts)} agents, parallel) ---")
+
+        # Q3 optimization: info-sufficiency gate — reduce scout effort
+        # when memory already has good coverage of the topic.
+        opt = config.get("optimization", {})
+        if opt.get("info_sufficiency_gate", True):
+            min_techs = opt.get("info_sufficiency_min", 5)
+            existing_techs = mem.get_relevant_techniques(topic, limit=min_techs + 1)
+            if len(existing_techs) >= min_techs:
+                reduced_turns = opt.get("scout_turns_reduced", 5)
+                for s in scouts:
+                    s.timeout = min(s.timeout, 120)  # Tighter timeout too
+                print(f"  Info-sufficiency gate: {len(existing_techs)} techniques "
+                      f"in memory, reducing scout effort")
 
         scout_task = (
             f"Find sources related to: {topic}\n\n"
@@ -1192,6 +1211,7 @@ async def run_swarm(
         )
 
         # Run critic and judge in parallel
+        mc.start_phase("quality")
         gate_start = time.monotonic()
         coros = []
         if critic_agent:
@@ -1249,7 +1269,9 @@ async def run_swarm(
             )
 
             critic_verdict = critic_eval.get("verdict", "concerns") if critic_output else "concerns"
-            judge_eval = evaluate_judge(judge_output, min_act, mean_confidence, critic_verdict)
+            review_margin = config.get("quality", {}).get("review_margin", 1)
+            judge_eval = evaluate_judge(judge_output, min_act, mean_confidence,
+                                        critic_verdict, review_margin)
             print(f"  Judge: actionability={judge_eval['actionability']}/10, "
                   f"vote={judge_eval['vote']} [{gate_elapsed:.1f}s]")
 
@@ -1262,6 +1284,9 @@ async def run_swarm(
             }
             gate_report = format_gate_report(critic_result, judge_eval)
             mc.record_quality_gate(judge_eval, critic_result)
+            # Collect all quality outputs for phase tracking
+            gate_outputs = [o for o in [critic_output, judge_output] if o]
+            mc.end_phase("quality", gate_outputs, len(full_ctx))
             print(f"\n{gate_report}\n")
 
         # Check keep/discard
@@ -1269,13 +1294,13 @@ async def run_swarm(
             print(f"  DISCARDED — actionability too low.")
             log_to_tsv(topic, invocation_count, ",".join(active_phases),
                        judge_eval["actionability"], "discard", "-",
-                       judge_eval.get("notes", "")[:100])
+                       judge_eval.get("notes", "")[:100], experiment_tag)
             mem.log_run(topic, judge_eval["actionability"], "discard")
             mc.finalize()
             mc.save()
             mem.close()
             print(f"\nLogged to research-log.tsv. No brief produced.")
-            _print_metrics_summary()
+            _print_metrics_summary(experiment_tag)
             return None
 
     elif skip_gate:
@@ -1301,11 +1326,13 @@ async def run_swarm(
                 f"- experiments_to_try (array of strings — concrete experiments)"
             )
 
+            mc.start_phase("synthesis")
             start = time.monotonic()
             synth_output = await asyncio.to_thread(
                 invoke_agent, synth_agent, full_ctx, synth_task
             )
             elapsed = time.monotonic() - start
+            mc.end_phase("synthesis", [synth_output], len(full_ctx))
             invocation_count += 1
             print(f"  Synthesis complete [{elapsed:.1f}s]")
 
@@ -1322,7 +1349,7 @@ async def run_swarm(
             log_to_tsv(
                 topic, invocation_count, ",".join(active_phases),
                 judge_eval.get("actionability", 0), "keep",
-                str(filepath.name), key_finding,
+                str(filepath.name), key_finding, experiment_tag,
             )
 
             # Persist to memory
@@ -1382,13 +1409,20 @@ async def run_swarm(
                 mem.store_insight(key_finding, run_id)
 
             # Record technique overlap metrics
+            # Fix: only compute overlap when synthesizer actually emits techniques.
+            # Empty techniques_found = measurement failure, not 100% overlap.
             raw_tech_count = sum(
                 len(o.get("techniques", []))
                 for o in all_outputs.get("research", [])
                 if not o.get("_error") and isinstance(o.get("techniques"), list)
             )
-            deduped_tech_count = len(synth_output.get("techniques_found", []))
-            mc.record_technique_counts(raw_tech_count, deduped_tech_count)
+            techniques_found = synth_output.get("techniques_found", [])
+            if techniques_found:
+                mc.record_technique_counts(raw_tech_count, len(techniques_found))
+            else:
+                # Don't record — overlap_ratio stays at default 0.0
+                # which is better than recording a false 1.0
+                mc.run.techniques_raw = raw_tech_count
 
             # Finalize and save metrics
             mc.finalize()
@@ -1402,7 +1436,7 @@ async def run_swarm(
             print(f"Status: KEEP")
             print(f"{'=' * 60}\n")
 
-            _print_metrics_summary()
+            _print_metrics_summary(experiment_tag)
             return filepath
 
     mc.finalize()
@@ -1411,13 +1445,17 @@ async def run_swarm(
     return None
 
 
-def _print_metrics_summary():
+def _print_metrics_summary(experiment_tag: str = ""):
     """Print a compact metrics summary after a run."""
     records = load_all_metrics()
     if not records:
         return
     report = format_metrics_report(records)
     print(f"\n{report}\n")
+    if experiment_tag:
+        comparison = compare_to_baseline(records, experiment_tag)
+        print(format_experiment_report(comparison))
+        print()
 
 
 # ---------------------------------------------------------------------------
@@ -1443,6 +1481,12 @@ def main():
                         help="Skip quality gate (keep all findings)")
     parser.add_argument("--verbose", action="store_true",
                         help="Detailed logging")
+    parser.add_argument("--experiment-tag", default="",
+                        help="Tag experiment runs for A/B comparison (e.g. Q1_prompt_compression)")
+    parser.add_argument("--baseline-runs", default="",
+                        help="Comma-separated run_ids for baseline comparison")
+    parser.add_argument("--compare", default="",
+                        help="Compare experiment tag against baseline and exit")
     parser.add_argument("--metrics", action="store_true",
                         help="Show metrics report from all runs and exit")
 
@@ -1455,6 +1499,14 @@ def main():
             print("No metrics recorded yet. Run a swarm first.")
         else:
             print(format_metrics_report(records, last_n=10))
+        return
+
+    # Compare experiment against baseline and exit
+    if args.compare:
+        records = load_all_metrics()
+        baseline_ids = args.baseline_runs.split(",") if args.baseline_runs else None
+        comparison = compare_to_baseline(records, args.compare, baseline_ids)
+        print(format_experiment_report(comparison))
         return
 
     if not args.topic:
@@ -1478,6 +1530,8 @@ def main():
     if args.phases:
         phases_filter = set(args.phases.split(","))
 
+    baseline_ids = args.baseline_runs.split(",") if args.baseline_runs else None
+
     filepath = asyncio.run(
         run_swarm(
             args.topic,
@@ -1486,6 +1540,8 @@ def main():
             phases_filter=phases_filter,
             skip_gate=args.no_gate,
             verbose=args.verbose,
+            experiment_tag=args.experiment_tag,
+            baseline_run_ids=baseline_ids,
         )
     )
 

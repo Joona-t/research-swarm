@@ -98,6 +98,10 @@ class RunMetrics:
     memory_meta_insights: int = 0
     memory_prior_runs: int = 0
 
+    # Experiment tracking
+    experiment_tag: str = ""                              # which optimization is being tested (e.g. "Q1_prompt_compression")
+    baseline_run_ids: list = field(default_factory=list)  # run_ids to compare against
+
 
 class MetricsCollector:
     """Collects metrics during a swarm run, then persists to JSONL."""
@@ -108,12 +112,15 @@ class MetricsCollector:
         self._agent_timings: list[dict] = []
         self._run_start: float = 0.0
 
-    def start_run(self, run_id: str, topic: str, git_commit: str = ""):
+    def start_run(self, run_id: str, topic: str, git_commit: str = "",
+                  experiment_tag: str = "", baseline_run_ids: list | None = None):
         self.run = RunMetrics(
             run_id=run_id,
             topic=topic,
             timestamp=time.time(),
             git_commit=git_commit,
+            experiment_tag=experiment_tag,
+            baseline_run_ids=baseline_run_ids or [],
         )
         self._run_start = time.monotonic()
 
@@ -336,6 +343,134 @@ def detect_regressions(records: list[dict], window: int = 3,
                 })
 
     return regressions
+
+
+def get_baseline_runs(records: list[dict],
+                      baseline_ids: list[str] | None = None,
+                      last_n: int = 6) -> list[dict]:
+    """Get baseline runs for comparison — explicit IDs or last N untagged runs."""
+    if baseline_ids:
+        return [r for r in records if r.get("run_id") in baseline_ids]
+    return [r for r in records if not r.get("experiment_tag")][-last_n:]
+
+
+def compare_to_baseline(records: list[dict], experiment_tag: str,
+                        baseline_ids: list[str] | None = None) -> dict:
+    """Compare experiment-tagged runs against baseline.
+
+    Returns dict with per-metric deltas and a keep/revert recommendation.
+    """
+    baseline = get_baseline_runs(records, baseline_ids)
+    experiment = [r for r in records if r.get("experiment_tag") == experiment_tag]
+
+    if not baseline or not experiment:
+        return {"error": "Not enough data", "baseline_n": len(baseline),
+                "experiment_n": len(experiment)}
+
+    METRICS = [
+        ("total_wall_clock_s", "lower"),
+        ("total_cost_usd", "lower"),
+        ("total_output_tokens", "lower"),
+        ("avg_quality", "higher"),
+        ("actionability", "higher"),
+        ("overlap_ratio", "lower"),
+    ]
+
+    def _avg(runs, key):
+        vals = [r.get(key, 0) for r in runs if isinstance(r.get(key), (int, float))]
+        return statistics.mean(vals) if vals else 0
+
+    def _scout_p95(runs):
+        vals = [r.get("phases", {}).get("scout", {}).get("wall_clock_s", 0)
+                for r in runs]
+        vals = [v for v in vals if v > 0]
+        if not vals:
+            return 0
+        vals.sort()
+        idx = int(len(vals) * 0.95)
+        return vals[min(idx, len(vals) - 1)]
+
+    deltas = {}
+    regressions = []
+
+    for key, direction in METRICS:
+        b_avg = _avg(baseline, key)
+        e_avg = _avg(experiment, key)
+        if b_avg == 0:
+            deltas[key] = {"baseline": b_avg, "experiment": e_avg, "delta_pct": 0}
+            continue
+        delta_pct = round((e_avg - b_avg) / abs(b_avg) * 100, 1)
+        improved = (delta_pct < 0) if direction == "lower" else (delta_pct > 0)
+        regressed = (delta_pct > 0) if direction == "lower" else (delta_pct < 0)
+        deltas[key] = {
+            "baseline": round(b_avg, 2),
+            "experiment": round(e_avg, 2),
+            "delta_pct": delta_pct,
+            "improved": improved,
+        }
+        # Quality regression > 0.5 triggers revert flag
+        if key in ("avg_quality", "actionability") and regressed and abs(delta_pct) > 7:
+            regressions.append(key)
+
+    # Scout P95
+    b_p95 = _scout_p95(baseline)
+    e_p95 = _scout_p95(experiment)
+    if b_p95 > 0:
+        delta_pct = round((e_p95 - b_p95) / b_p95 * 100, 1)
+        deltas["scout_p95"] = {
+            "baseline": round(b_p95, 1), "experiment": round(e_p95, 1),
+            "delta_pct": delta_pct, "improved": delta_pct < 0,
+        }
+
+    # Keep rate
+    b_keeps = sum(1 for r in baseline if r.get("vote") == "keep")
+    e_keeps = sum(1 for r in experiment if r.get("vote") == "keep")
+    b_rate = b_keeps / max(len(baseline), 1)
+    e_rate = e_keeps / max(len(experiment), 1)
+    deltas["keep_rate"] = {
+        "baseline": round(b_rate, 2), "experiment": round(e_rate, 2),
+        "delta_pct": round((e_rate - b_rate) * 100, 1),
+        "improved": e_rate >= b_rate,
+    }
+
+    recommendation = "revert" if regressions else "keep"
+    return {
+        "experiment_tag": experiment_tag,
+        "baseline_n": len(baseline),
+        "experiment_n": len(experiment),
+        "deltas": deltas,
+        "regressions": regressions,
+        "recommendation": recommendation,
+    }
+
+
+def format_experiment_report(comparison: dict) -> str:
+    """Format a human-readable experiment comparison report."""
+    if "error" in comparison:
+        return f"Experiment comparison error: {comparison['error']}"
+
+    tag = comparison["experiment_tag"]
+    lines = [
+        f"## Experiment Report: {tag}",
+        f"Baseline: {comparison['baseline_n']} runs | "
+        f"Experiment: {comparison['experiment_n']} runs",
+        "",
+        "| Metric | Baseline | Experiment | Delta |",
+        "|--------|----------|------------|-------|",
+    ]
+
+    for key, data in comparison["deltas"].items():
+        marker = "+" if data.get("improved") else "-" if data.get("delta_pct", 0) != 0 else "="
+        lines.append(
+            f"| {key} | {data['baseline']} | {data['experiment']} "
+            f"| {data['delta_pct']:+.1f}% {marker} |"
+        )
+
+    if comparison["regressions"]:
+        lines.extend(["", f"REGRESSIONS: {', '.join(comparison['regressions'])}"])
+
+    lines.extend(["", f"**Recommendation: {comparison['recommendation'].upper()}**"])
+    return "\n".join(lines)
 
 
 def format_metrics_report(records: list[dict], last_n: int = 5) -> str:

@@ -37,3 +37,81 @@ date	topic	agents	phases	actionability	status	output_file	key_finding
 2026-03-14	Chain-of-thought prompting techniques 2025	8	applied,research,synthesis,scout,quality	6.0	keep	chain_of_thought_prompting_techniques_2025_20260314_155917.md	Chain-of-thought mechanistically acts as a decoding space pruner — structuring CoT prompts to apply highest-information-gain constraints first (rather than narrating reasoning) produces better results
 2026-03-14	Speculative decoding for multi-agent systems	8	applied,research,scout,quality,synthesis	6.0	keep	speculative_decoding_for_multi_agent_systems_20260314_161029.md	Speculative decoding generalizes losslessly from token-level to action-level and plan-level prediction in multi-agent systems, with acceptance rate as the single governing metric — maximized through p
 2026-03-14	Autonomous agent self-improvement via recursive code editing	8	research,applied,synthesis,quality,scout	6.0	keep	autonomous_agent_self_improvement_via_recursive_co_20260314_162215.md	Autonomous agent self-improvement is safe and effective only when self-edits are gated by empirical validation (benchmark pass before commit) and bounded by hard iteration caps (3-5 cycles) — the qual
+2026-03-14	Chain-of-thought prompting techniques 2025	8	scout,research,applied,synthesis,quality	7.0	keep	chain_of_thought_prompting_techniques_2025_20260314_165907.md	Self-training CoT (ST-COT, ICML 2025) outperforms static 'think step by step' by 1.3–7.1% — treat CoT as an iterative generate-evaluate-refine loop, not a one-shot prompt, and structure each reasoning
+2026-03-14	Speculative decoding for multi-agent systems	8	synthesis,quality,scout,applied,research	7.0	keep	speculative_decoding_for_multi_agent_systems_20260314_170633.md	Speculative decoding generalizes from token-level to task-level multi-agent coordination via a Draft-Verify State Machine pattern, with the peer-reviewed SuffixDecoding achieving up to 5.3× throughput
+2026-03-14	Autonomous agent self-improvement via recursive code editing	8	synthesis,scout,quality,applied,research	6.0	keep	autonomous_agent_self_improvement_via_recursive_co_20260314_171855.md	
+2026-03-14	Multi-agent orchestration cost optimization — model routing, token budgeting, agent pruning 2025	8	synthesis,scout,quality,research,applied	7.0	keep	multi_agent_orchestration_cost_optimization_model_20260314_175707.md	The highest-ROI multi-agent cost optimization is not dynamic model routing but pre-dispatch sufficiency gating and explicit scope boundaries — eliminating redundant agent spawns before any token is co
+2026-03-14	Parallel vs sequential agent pipelines — when does parallelism degrade quality in LLM agent systems	8	research,synthesis,quality,scout,applied	7.0	keep	parallel_vs_sequential_agent_pipelines_when_does_p_20260314_180435.md	Parallelism degrades LLM agent quality through three compounding mechanisms — dependency graph mismatches, under-specified role boundaries causing solution-space overlap, and consensus-seeking synthes
+2026-03-14	Agent role specialization vs generalist agents — empirical results from multi-agent coding systems	8	synthesis,research,quality,scout,applied	7.0	keep	agent_role_specialization_vs_generalist_agents_emp_20260314_181513.md	
+2026-03-15	Designing safe self-improvement loops for LLM agent systems — bounded mutation, regression gating, and empirical validation of self-edits 2025-2026	8	applied,research,quality,synthesis,scout	7.0	keep	designing_safe_self_improvement_loops_for_llm_agen_20260315_044911.md	The topology of evaluation gates (sequential FSM: generate → holdout evaluate → blind-critic → commit/rollback) matters more than the quality of any single gate check, and isolating mutation scope to 	
+2026-03-15	Optimizing web search agent latency — result caching, query batching, conditional search skipping in LLM agent pipelines 2025-2026	8	scout,synthesis,research,applied,quality	7.0	keep	optimizing_web_search_agent_latency_result_caching_20260315_044920.md	The web_search() function in search_server.py is the sole chokepoint for all search calls with zero caching — adding a two-layer cache (exact + semantic via existing dedup.py infrastructure) is the hi	
+2026-03-15	Cross-run knowledge deduplication and novelty detection — preventing repeated findings across sessions in memory-augmented LLM agent systems 2025-2026	8	applied,scout,synthesis,research,quality	7.0	keep	cross_run_knowledge_deduplication_and_novelty_dete_20260315_044926.md	Cross-run deduplication requires gates at three layers — structural hash at write time, semantic similarity at the memory boundary, and novelty-judge role inversion in agent prompts — and the highest-	
+2026-03-15	Dynamic model routing for multi-agent LLM systems — when to use small vs large models based on task complexity detection 2025-2026	8	quality,scout,applied,research,synthesis	7.0	keep	dynamic_model_routing_for_multi_agent_llm_systems_20260315_044939.md	Model routing in multi-agent systems must be jointly optimized with role assignment and collaboration mode (MasRouter, ACL 2025), and the highest-leverage first step is adding confidence elicitation t	
+2026-03-15	Calibrating LLM-as-judge scoring systems — threshold tuning, inter-rater reliability, and false discard rate reduction in automated evaluation pipelines 2025-2026	8	research,scout,synthesis,applied,quality	8.0	keep	calibrating_llm_as_judge_scoring_systems_threshold_20260315_045015.md		
+2026-03-15	Prompt compression and distillation techniques for reducing input token count in multi-phase LLM agent pipelines without quality loss 2025-2026	8	scout,research,synthesis,quality,applied	7.0	keep	prompt_compression_and_distillation_techniques_for_20260315_045019.md	Type-aware prompt compression — applying aggressive compression to reasoning traces while preserving action specifications verbatim — at the orchestrator's _build_prompt() chokepoint yields the highes	
+2026-03-15	Early termination heuristics and pre-dispatch topic filtering for reducing wasted compute in multi-agent LLM research pipelines 2025-2026	8	quality,research,synthesis,scout,applied	7.0	keep	early_termination_heuristics_and_pre_dispatch_topi_20260315_045221.md	In multi-agent LLM pipelines, prompt-level scope boundaries (OUT OF SCOPE sections, self-gating CoT) and lightweight pre-dispatch classifier gates are architecturally orthogonal interventions that com	
+2026-03-15	Automated code generation evaluation and benchmarking frameworks 2025-2026	8	synthesis,applied,scout,quality,research	7.0	keep	automated_code_generation_evaluation_and_benchmark_20260315_051041.md		self_optimization_v1
+2026-03-15	RAG hallucination detection and mitigation techniques 2025-2026	8	applied,quality,scout,synthesis,research	7.0	keep	rag_hallucination_detection_and_mitigation_techniq_20260315_051042.md		self_optimization_v1
+2026-03-15	LLM fine-tuning efficiency and data selection strategies 2025-2026	8	applied,quality,scout,synthesis,research	6.0	keep	llm_fine_tuning_efficiency_and_data_selection_stra_20260315_051053.md		self_optimization_v1
+2026-03-15	Code generation evaluation metrics and benchmarking 2025-2026	7	scout,synthesis,quality,applied,research	7.0	discard	-	Solid research run with 20 sources, 15 grounded techniques, and concrete file-level experiment plans	Q5_critic_haiku
+2026-03-15	LLM fine-tuning data curation and selection methods 2025-2026	8	synthesis,research,quality,scout,applied	7.0	keep	llm_fine_tuning_data_curation_and_selection_method_20260315_063622.md	Decomposing data quality scoring into independent per-criterion evaluations (QuRating, ICML '24) combined with self-referential difficulty scoring (Cherry_LLM IFD, NAACL '24) produces the most discrim	Q5_critic_haiku
+2026-03-15	Retrieval augmented generation hallucination detection 2025-2026	8	research,scout,quality,applied,synthesis	7.0	keep	retrieval_augmented_generation_hallucination_detec_20260315_063623.md	The 2025-2026 RAG hallucination field has converged on prevention-by-architecture over post-hoc detection: repositioning the LLM from open-ended generator to constrained judge/matcher (RAL2M) or embed	Q5_critic_haiku
+2026-03-15	LLM output verification and factual consistency checking 2025-2026	8	scout,synthesis,quality,research,applied	6.0	keep	llm_output_verification_and_factual_consistency_ch_20260315_063712.md	Role inversion — reframing LLMs from open-ended generators to verification judges in system prompts — is the highest-leverage zero-cost intervention for factual consistency, independently validated ac	Q5_critic_haiku
+2026-03-15	Prompt engineering optimization and automatic prompt tuning 2025-2026	8	quality,synthesis,scout,research,applied	7.0	keep	prompt_engineering_optimization_and_automatic_prom_20260315_063757.md	Automatic prompt optimization has matured from research curiosity to production-ready tooling: DSPy's declarative signature pattern (separating task logic from prompt text) combined with score-aware p	Q5_critic_haiku
+2026-03-15	Multi-agent LLM coordination and communication protocols 2025-2026	8	research,applied,quality,synthesis,scout	7.0	keep	multi_agent_llm_coordination_and_communication_pro_20260315_063907.md	Structured coordination prompts (CAPABILITIES blocks, coordination conventions, observation-driven output schemas) are the highest-leverage improvement to multi-agent LLM systems because they reduce i	Q5_critic_haiku
+2026-03-15	Research Plan: Polymarket ML Trading Agent Viability (2026)
+
+## Research Questions (5 parallel tracks, academic rigor required — cite sources with dates and methodologies)
+
+### Q1: Price Discovery Speed
+How quickly does Polymarket reprice after new information arrives? Compare across market categories:
+- Crypto binary markets (e.g., Will BTC hit X by date Y)
+- Political markets (e.g., elections, policy decisions)
+- World event markets (e.g., geopolitical, sports, entertainment)
+Seek: median time-to-efficiency by category, empirical studies measuring price adjustment latency, examples of slow vs fast repricing events.
+
+### Q2: Predictive Signals
+Which publicly available signals predict Polymarket price movements BEFORE the market reprices? Focus on non-crypto markets. Signals to investigate:
+- Social media volume/sentiment (Twitter/X, Reddit, Telegram)
+- News wire services (AP, Reuters, Bloomberg terminal alerts)
+- Whale wallet activity (large on-chain transactions)
+- Google Trends / search volume spikes
+- Congressional trading disclosures (STOCK Act filings)
+- Polling data releases
+- Insider/expert commentary on platforms like Metaculus
+Seek: lead time of each signal vs market price adjustment, documented alpha from each signal type.
+
+### Q3: NLP/LLM Approaches
+Published research (2024-2026) using LLMs or NLP/sentiment analysis to estimate prediction market probabilities. Specifically:
+- Papers using GPT-4, Claude, Llama, or fine-tuned models to forecast event probabilities
+- Comparison of LLM-estimated probabilities vs actual market prices (calibration analysis)
+- Any deployed systems or competitions (e.g., Metaculus AI forecasting tournament)
+- Accuracy metrics: Brier scores, calibration curves, log-loss comparisons
+Seek: which approaches beat the market, which dont, and why.
+
+### Q4: Market Microstructure
+Order book characteristics of Polymarket and similar prediction markets:
+- Typical bid-ask spreads by market category
+- Order book depth (dollars available within 1%, 5%, 10% of mid)
+- Liquidity profiles: how liquidity varies by time-to-resolution, market popularity
+- Slippage estimates for various order sizes (100, 1K, 10K, 100K dollars)
+- Comparison with Kalshi, Metaculus, PredictIt (where data available)
+- Comparison: Polymarket vs Kalshi vs PredictIt
+
+Seek: where liquidity is thinnest = where informational edge is most exploitable but also where execution risk is highest.
+
+### Q5: Failure Modes
+Documented cases of ML/AI trading agents losing money on prediction markets:
+- Overfitting to historical patterns that dont generalize
+- Calibration drift (model confident but wrong)
+- Execution failures (slippage, failed transactions, front-running)
+- Liquidity traps (cant exit positions)
+- Regulatory risk (market shutdowns, rule changes)
+- Adversarial actors (market manipulation, wash trading)
+Seek: root cause analysis, loss magnitudes, lessons learned, mitigation strategies.
+
+## Output Requirements
+- Every claim must have a cited source (author/org, date, URL or DOI where available)
+- Methodology notes for empirical findings
+- Synthesize into a final recommendation: best market category for ML-based trading agent in 2026, with risk-adjusted reasoning
+- Save as research.md	8	quality,scout,applied,synthesis,research	7.0	keep	research_plan_polymarket_ml_trading_agent_viabilit_20260315_090404.md		

@@ -25,7 +25,7 @@ synthesizer = 240
 scout = "haiku"
 researcher = "sonnet"
 applied = "sonnet"
-critic = "sonnet"
+critic = "sonnet"             # Q5: haiku tested (n=6), reverted — 17% false discard rate, cost +77%
 judge = "opus"
 synthesizer = "opus"
 
@@ -59,3 +59,15 @@ log_file = "research-log.tsv"
 [quality]
 min_actionability = 6         # 0-10, below this = discard
 dedup_threshold = 0.39        # empirically tuned; 0.50 caused overlap=1.0 on some topics
+review_margin = 1             # Q4: runs within this margin of threshold get REVIEW instead of hard discard
+
+[optimization]
+# Feature toggles for self-optimization program (Q1-Q7).
+# Each can be disabled independently for A/B testing.
+reason_act_scoring = true     # Q1: penalize reasoning-heavy sections in context compression
+semantic_dedup = true         # Q6: cross-run semantic novelty gate in store_technique()
+semantic_dedup_threshold = 0.50  # similarity threshold for cross-run dedup
+query_cache = true            # Q3: in-memory search result cache in search_server
+info_sufficiency_gate = true  # Q3: reduce scout turns when memory has sufficient coverage
+info_sufficiency_min = 5      # minimum techniques in memory to trigger gate
+scout_turns_reduced = 5       # scout max_turns when gate triggers (normal: 10)

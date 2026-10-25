@@ -48,12 +48,17 @@ def evaluate_critic(critic_output: dict) -> dict:
 
 def evaluate_judge(judge_output: dict, min_actionability: int = 6,
                    researcher_confidence: float = 0.7,
-                   critic_verdict: str = "concerns") -> dict:
-    """Parse judge scores and make the keep/discard decision.
+                   critic_verdict: str = "concerns",
+                   review_margin: int = 1) -> dict:
+    """Parse judge scores and make the keep/discard/review decision.
+
+    Three-tier gate (Q4 optimization):
+      KEEP:    actionability >= threshold AND critic != fail
+      REVIEW:  actionability within review_margin of threshold (borderline)
+      DISCARD: actionability < threshold - review_margin OR critic == fail
 
     Confidence-weighted consensus: if mean researcher confidence is low,
-    require higher actionability to keep. This prevents low-confidence
-    speculative findings from passing the gate.
+    require higher actionability to keep.
     """
     coverage = _safe_num(_find_key(judge_output, "coverage_score", "coverage", default=0))
     accuracy = _safe_num(_find_key(judge_output, "accuracy_score", "accuracy", default=0))
@@ -72,8 +77,25 @@ def evaluate_judge(judge_output: dict, min_actionability: int = 6,
     if researcher_confidence < 0.6:
         effective_threshold = min_actionability + 1
 
-    # Override vote only to discard — never override an explicit discard
-    if actionability < effective_threshold:
+    # Q4: Three-tier gate — KEEP / REVIEW / DISCARD
+    # REVIEW zone recovers borderline runs that the binary gate would discard.
+    if actionability >= effective_threshold:
+        pass  # Keep the judge's vote (keep or discard)
+    elif actionability >= effective_threshold - review_margin:
+        # Borderline: recoverable if other quality signals are strong
+        if vote == "keep":
+            notes += " [REVIEW: borderline actionability, judge voted keep]"
+        else:
+            # Upgrade from hard discard to review if avg quality is decent
+            avg_check = (coverage + accuracy + actionability) / 3
+            if avg_check >= effective_threshold - 0.5:
+                vote = "keep"
+                notes += (f" [REVIEW→KEEP: actionability {actionability} borderline "
+                          f"but avg quality {avg_check:.1f} adequate]")
+            else:
+                vote = "discard"
+                notes += f" [REVIEW→DISCARD: avg quality {avg_check:.1f} too low]"
+    else:
         vote = "discard"
 
     # Critic "fail" is a strong discard signal

@@ -14,6 +14,10 @@ from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("research-search")
 
+# Q3 optimization: in-memory query cache to eliminate redundant HTTP round-trips.
+# Lives for the duration of the MCP server process (one per scout invocation).
+_query_cache: dict[str, list[dict]] = {}
+
 
 @mcp.tool()
 def web_search(query: str, max_results: int = 10) -> list[dict]:
@@ -28,10 +32,16 @@ def web_search(query: str, max_results: int = 10) -> list[dict]:
         List of {title, url, snippet} dicts.
     """
     max_results = min(max_results, 20)
+    cache_key = f"{query}|{max_results}"
+
+    # Check cache first
+    if cache_key in _query_cache:
+        return _query_cache[cache_key]
+
     try:
         results = DDGS().text(query, max_results=max_results)
         time.sleep(1)  # Rate limit: 3 scouts search in parallel
-        return [
+        formatted = [
             {
                 "title": r.get("title", ""),
                 "url": r.get("href", ""),
@@ -39,6 +49,8 @@ def web_search(query: str, max_results: int = 10) -> list[dict]:
             }
             for r in results
         ]
+        _query_cache[cache_key] = formatted
+        return formatted
     except Exception as e:
         return [{"error": str(e)}]
 
