@@ -290,4 +290,4 @@ This is an independent research artifact by a solo developer. It is not affiliat
 
 ## License
 
-MIT
+MITNC-1.0
